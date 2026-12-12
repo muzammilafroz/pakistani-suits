@@ -28,12 +28,18 @@ snapshot — always confirm on the seller's page.
 ## Refreshing the data
 
 **Automatic:** the [Weekly suit refresh](.github/workflows/refresh.yml) workflow runs every Monday
-at 07:00 IST. It re-scrapes all sites, rebuilds `docs/data/suits.json`, commits it and republishes
-the site. To refresh right away: Actions → Weekly suit refresh → Run workflow.
+and Thursday at 07:00 IST. It re-scrapes all sites, rebuilds `docs/data/suits.json`, commits it and
+republishes the site. Each run's page in the Actions tab shows a per-site table (refreshed, or kept
+earlier data and why). To refresh right away: Actions → Weekly suit refresh → Run workflow.
+
+Suits that first appeared in the last 14 days get a **New** badge and are listed first;
+`scraper/data/first_seen.json` records when each suit first appeared. Most new catalogs on these
+sites are sets of 4 or 8, so only a few new suits a month pass the "3 pieces or fewer" rule.
 
 Safety checks so a bad run never empties the page:
-- if a site errors, or returns under half as many suits as last time, its previous results in
-  `scraper/data/` are kept (and dropped once they are 30 days old);
+- if a site errors (some sites intermittently answer 403 to GitHub's servers), it is retried once
+  after 10 minutes; if it still fails, or returns under half as many suits as last time, its
+  previous results in `scraper/data/` are kept (and dropped once they are 30 days old);
 - if fewer than 100 suits remain, the run fails and the live page stays as it was.
 
 **By hand:**

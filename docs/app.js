@@ -25,6 +25,7 @@
   const FABRICS = ["Georgette", "Cotton", "Rayon", "Silk", "Organza", "Chiffon", "Crepe", "Muslin",
     "Velvet", "Lawn", "Linen", "Satin", "Viscose", "Chinon", "Net", "Faux"];
   const FAV_KEY = "suitpicker:favs";
+  const NEW_DAYS = 14; // a suit counts as "new" for this many days after it first appeared
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -33,7 +34,7 @@
 
   let suits = [];
   let byId = new Map();
-  const state = { q: "", price: 0, pieces: 0, size: "", fabric: "", site: "", favsOnly: false, sort: "price-asc" };
+  const state = { q: "", price: 0, pieces: 0, size: "", fabric: "", site: "", favsOnly: false, newOnly: false, sort: "newest" };
   let favs = loadFavs();
 
   function loadFavs() {
@@ -70,6 +71,14 @@
       const data = await res.json();
       suits = data.suits.map(enrich);
       byId = new Map(suits.map((s) => [s.id, s]));
+      const newSince = new Date(new Date(data.generatedAt) - NEW_DAYS * 864e5).toISOString().slice(0, 10);
+      suits.forEach((s) => { s._new = !!s.firstSeen && s.firstSeen >= newSince; });
+      const newCount = suits.filter((s) => s._new).length;
+      const upd = $("#updated");
+      upd.innerHTML = `Updated ${esc(new Date(data.generatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}` +
+        (newCount ? ` · <b>${newCount} new</b> in the last 2 weeks` : " · no new suits in the last 2 weeks");
+      upd.disabled = !newCount;
+      upd.hidden = false;
       $("#foot-note").innerHTML =
         `Prices and stock were checked on <b>${esc(new Date(data.generatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }))}</b>. ` +
         `They can change — always confirm on the seller's page. Photos belong to the sellers and load from their websites.`;
@@ -137,6 +146,7 @@
 
   function matches(s) {
     if (state.favsOnly && !favs.has(s.id)) return false;
+    if (state.newOnly && !s._new) return false;
     if (!PRICE_BANDS[state.price].test(s.pricePerPiece)) return false;
     if (!PIECES[state.pieces].test(s.pieces)) return false;
     if (state.size && !s._sizes.includes(state.size)) return false;
@@ -150,6 +160,9 @@
 
   function sorted(list) {
     const out = [...list];
+    if (state.sort === "newest") {
+      out.sort((a, b) => (b.firstSeen || "").localeCompare(a.firstSeen || "") || a.pricePerPiece - b.pricePerPiece);
+    }
     if (state.sort === "price-asc") out.sort((a, b) => a.pricePerPiece - b.pricePerPiece);
     if (state.sort === "price-desc") out.sort((a, b) => b.pricePerPiece - a.pricePerPiece);
     if (state.sort === "photos") out.sort((a, b) => b.images.length - a.images.length);
@@ -180,6 +193,7 @@
       <button class="card-open" data-open="${esc(s.id)}" aria-label="${esc(s.title)}">
         <div class="card-img">
           ${imgTag(s.images[0], s.title, "main")}
+          ${s._new ? `<span class="new-badge">New</span>` : ""}
           <span class="badge">${setText}</span>
           <span class="photos">${s.images.length} photos</span>
         </div>
@@ -353,15 +367,21 @@
     qTimer = setTimeout(() => { state.q = e.target.value.trim(); render(); }, 150);
   });
   $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
+  $("#updated").addEventListener("click", (e) => {
+    state.newOnly = !state.newOnly;
+    e.currentTarget.setAttribute("aria-pressed", state.newOnly);
+    render();
+  });
   $("#favs-toggle").addEventListener("click", (e) => {
     state.favsOnly = !state.favsOnly;
     e.currentTarget.setAttribute("aria-pressed", state.favsOnly);
     render();
   });
   $("#reset").addEventListener("click", () => {
-    Object.assign(state, { q: "", price: 0, pieces: 0, size: "", fabric: "", site: "", favsOnly: false });
+    Object.assign(state, { q: "", price: 0, pieces: 0, size: "", fabric: "", site: "", favsOnly: false, newOnly: false });
     $("#q").value = "";
     $("#favs-toggle").setAttribute("aria-pressed", "false");
+    $("#updated").setAttribute("aria-pressed", "false");
     document.querySelectorAll("#filters .pill").forEach((b) =>
       b.setAttribute("aria-pressed", String(state[b.dataset.key]) === b.dataset.value));
     updateMoreButton();

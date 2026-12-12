@@ -40,6 +40,14 @@ button { cursor: pointer; }
 .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .brand h1 { margin: 0; font: 600 1.5rem/1.1 var(--serif); color: var(--accent); }
 .sub { margin: 0; font-size: .85rem; color: var(--muted); }
+.updated {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px;
+  padding: 4px 12px; font-size: .85rem; color: var(--muted); min-height: 32px;
+}
+.updated b { color: var(--accent); }
+.updated[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.updated[aria-pressed="true"] b { color: #fff; }
 .search-row { display: flex; gap: 8px; margin-top: 8px; }
 .search {
   flex: 1; min-width: 0;
@@ -98,6 +106,11 @@ button { cursor: pointer; }
   position: absolute; left: 8px; bottom: 8px;
   background: rgba(43, 29, 26, .82); color: #fff; font-size: .78rem; font-weight: 600;
   padding: 3px 9px; border-radius: 999px;
+}
+.new-badge {
+  position: absolute; left: 8px; top: 8px;
+  background: var(--gold); color: #fff; font-size: .75rem; font-weight: 700; letter-spacing: .04em;
+  padding: 3px 9px; border-radius: 999px; text-transform: uppercase;
 }
 .photos { position: absolute; right: 8px; bottom: 8px; background: rgba(255,255,255,.92); font-size: .75rem; padding: 2px 8px; border-radius: 999px; color: var(--ink); }
 .heart {

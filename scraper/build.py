@@ -9,8 +9,10 @@ fails or gets blocked keeps its last good results (for up to STALE_DAYS) instead
 """
 import importlib
 import json
+import os
 import re
 import sys
+import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
@@ -27,26 +29,56 @@ MIN_SUITS = 100          # refuse to publish a smaller list
 SHRINK_LIMIT = 0.5       # a site returning under half its previous count is treated as a bad scrape
 STALE_DAYS = 30          # drop a site's fallback records once they are this old
 IMAGE_RECHECK_DAYS = 6
+FIRST_SEEN = OUT / "first_seen.json"   # suit id -> date it first appeared, for the "New" badge
+# some sites intermittently answer 403 to cloud servers; failed sites get one more try after this wait
+RETRY_WAIT = int(os.environ.get("RETRY_WAIT_SECONDS", "600"))
+
+
+def scrape_site(name):
+    """Scrape one site into scraper/data/<name>.json; returns 'fresh' or why the old records were kept."""
+    path = OUT / f"{name}.json"
+    previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    print(f"[{name}] scraping...", flush=True)
+    try:
+        records = importlib.import_module(f"sites.{name}").scrape()
+    except Exception as e:
+        traceback.print_exc()
+        print(f"[{name}] FAILED — keeping the previous {len(previous)} records")
+        return f"failed ({type(e).__name__}: {str(e)[:80]})"
+    if len(previous) >= 10 and len(records) < SHRINK_LIMIT * len(previous):
+        print(f"[{name}] only {len(records)} records vs {len(previous)} last time — "
+              f"probably blocked or changed; keeping the previous records")
+        return f"too few ({len(records)} vs {len(previous)})"
+    path.write_text(json.dumps(records, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"[{name}] {len(records)} candidate records")
+    return "fresh"
 
 
 def scrape(names):
     OUT.mkdir(parents=True, exist_ok=True)
-    for name in names:
-        path = OUT / f"{name}.json"
-        previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-        print(f"[{name}] scraping...", flush=True)
-        try:
-            records = importlib.import_module(f"sites.{name}").scrape()
-        except Exception:
-            traceback.print_exc()
-            print(f"[{name}] FAILED — keeping the previous {len(previous)} records")
-            continue
-        if len(previous) >= 10 and len(records) < SHRINK_LIMIT * len(previous):
-            print(f"[{name}] only {len(records)} records vs {len(previous)} last time — "
-                  f"probably blocked or changed; keeping the previous records")
-            continue
-        path.write_text(json.dumps(records, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"[{name}] {len(records)} candidate records")
+    status = {name: scrape_site(name) for name in names}
+    failed = [n for n, s in status.items() if s != "fresh"]
+    if failed and RETRY_WAIT > 0:
+        print(f"retrying {', '.join(failed)} in {RETRY_WAIT // 60} min...", flush=True)
+        time.sleep(RETRY_WAIT)
+        for name in failed:
+            status[name] = scrape_site(name)
+    write_summary(status)
+
+
+def write_summary(status):
+    """Per-site table on the GitHub Actions run page (no-op elsewhere)."""
+    target = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not target:
+        return
+    rows = []
+    for name, s in status.items():
+        recs = json.loads((OUT / f"{name}.json").read_text(encoding="utf-8")) if (OUT / f"{name}.json").exists() else []
+        last = max((r["scrapedAt"] for r in recs), default="-")
+        rows.append(f"| {name} | {'✅ refreshed' if s == 'fresh' else '⚠️ kept earlier data — ' + s} | {len(recs)} | {last} |")
+    with open(target, "a", encoding="utf-8") as f:
+        f.write("### Sites\n\n| Site | This run | Candidates | Data from |\n|---|---|---|---|\n")
+        f.write("\n".join(rows) + "\n\n")
 
 
 NOT_STITCHED = re.compile(r"un-?stitch|semi[- ]?stitch|dress material", re.I)
@@ -121,6 +153,8 @@ def check_images(records):
 
 
 def build():
+    today = date.today().isoformat()
+    first_seen = json.loads(FIRST_SEEN.read_text(encoding="utf-8")) if FIRST_SEEN.exists() else {}
     stats, pool = {}, []
     for name in SITES:
         path = OUT / f"{name}.json"
@@ -144,6 +178,8 @@ def build():
         s["embroidered"] = len(recs)
         recs = [r for r in recs if is_suit(r)]
         s["suit style"] = len(recs)
+        for r in recs:
+            r["firstSeen"] = first_seen.setdefault(r["id"], today)
         pool += recs
 
     # merge the same catalog listed on several sites; never merge within one site
@@ -159,6 +195,7 @@ def build():
                                  -len(r["images"])))
         winner, sites_used = recs[0], {recs[0]["site"]}
         winner["alsoOn"] = []
+        winner["firstSeen"] = min(r["firstSeen"] for r in recs)  # not "new" just because another site won
         for other in recs[1:]:
             if other["site"] in sites_used:
                 merged.append(other)
@@ -192,10 +229,16 @@ def build():
         sys.exit(f"\nERROR: only {len(suits)} suits (minimum {MIN_SUITS}) — suits.json left unchanged")
 
     DOCS_DATA.mkdir(parents=True, exist_ok=True)
-    payload = {"generatedAt": date.today().isoformat(), "count": len(suits), "suits": suits}
+    # "updated" on the page = when the newest data was scraped, not when this build ran
+    payload = {"generatedAt": max(r["scrapedAt"] for r in suits), "count": len(suits), "suits": suits}
     (DOCS_DATA / "suits.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
                                           encoding="utf-8")
-    print(f"\nTOTAL suits written: {len(suits)} -> {DOCS_DATA / 'suits.json'}")
+    FIRST_SEEN.write_text(json.dumps(dict(sorted(first_seen.items())), indent=0), encoding="utf-8")
+    new_recent = sum(1 for r in suits if r["firstSeen"] >= (date.today() - timedelta(days=14)).isoformat())
+    print(f"\nTOTAL suits written: {len(suits)} ({new_recent} new in the last 14 days) -> {DOCS_DATA / 'suits.json'}")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(f"**{len(suits)} suits published, {new_recent} new in the last 14 days.**\n")
 
 
 if __name__ == "__main__":

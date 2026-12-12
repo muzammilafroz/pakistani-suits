@@ -17,6 +17,7 @@
         <h1>Suit Picker</h1>
         <p class="sub">Pakistani readymade suits · ₹1000–2000 per piece · sets of up to 3</p>
       </div>
+      <button id="updated" class="updated" type="button" aria-pressed="false" hidden></button>
       <div class="search-row">
         <label class="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -33,6 +34,7 @@
       <p id="status" aria-live="polite">Loading suits…</p>
       <label class="sort">Sort
         <select id="sort">
+          <option value="newest">Newest first</option>
           <option value="price-asc">Price: low to high</option>
           <option value="price-desc">Price: high to low</option>
           <option value="mix">Mix of sites</option>
