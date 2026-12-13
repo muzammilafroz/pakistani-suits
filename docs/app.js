@@ -210,11 +210,29 @@
     </article>`;
   }
 
+  // cards are drawn in batches as the page scrolls, so ~1000 suits stay quick on a phone
+  const BATCH = 48;
+  let shownList = [], shown = 0;
+  const sentinel = $("#more-sentinel");
+  const io = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) showMore();
+  }, { rootMargin: "1200px 0px" });
+  function showMore() {
+    if (shown >= shownList.length) return;
+    $("#grid").insertAdjacentHTML("beforeend", shownList.slice(shown, shown + BATCH).map(cardHTML).join(""));
+    shown += BATCH;
+    // re-observing reports the current state again, so a marker still in view loads the next batch too
+    io.unobserve(sentinel);
+    io.observe(sentinel);
+  }
+
   function render() {
-    const list = sorted(suits.filter(matches));
-    $("#grid").innerHTML = list.map(cardHTML).join("");
-    $("#status").textContent = `${list.length} of ${suits.length} suits`;
-    $("#empty").hidden = list.length > 0;
+    shownList = sorted(suits.filter(matches));
+    shown = 0;
+    $("#grid").innerHTML = "";
+    showMore();
+    $("#status").textContent = `${shownList.length} of ${suits.length} suits`;
+    $("#empty").hidden = shownList.length > 0;
     $("#fav-count").textContent = favs.size;
   }
 

@@ -30,6 +30,14 @@ jobs:
 
       - run: pip install -r scraper/requirements.txt
 
+      # remember which photo links worked, so each run only re-checks new ones and
+      # ones older than 6 days (~15k photos in all); a fresh key is saved every run
+      - uses: actions/cache@v4
+        with:
+          path: scraper/.cache/imgcheck.json
+          key: imgcheck-${{ github.run_id }}
+          restore-keys: imgcheck-
+
       - name: Scrape sites and rebuild suits.json
         run: python scraper/build.py
         env:

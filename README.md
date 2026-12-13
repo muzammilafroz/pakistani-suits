@@ -24,6 +24,17 @@ snapshot — always confirm on the seller's page.
 | theethnicworld.com | Readymade suits (Pakistani-style only) |
 | wholesalecatalogz.com | Pakistani ready-made suits + singles |
 | textilezone.in | Pakistani readymade suits |
+| amrahwholesale.com | Pakistani suits + single Pakistani suits (Shopify JSON); single-design price |
+| aqsawholesale.com | Pakistani suits + single dresses; full-stitched, uploaded in the last 120 days |
+| asliwholesale.com | Single-piece + wholesale Pakistani suits; full-stitched, last 120 days |
+| suratwholesaleshop.com | Pakistani readymade suits (singles and ≤3-piece catalogs) |
+| ethnicexport.com | Pakistani suit singles + readymade salwar kameez; full-stitched, last 365 days |
+| thelibas.com | Readymade Pakistani suits (WooCommerce API); single pieces, each colour listed separately |
+
+Most of the newer sites don't track stock, so their suits say "check availability on the seller's
+page". `sites/wholesalemegamart.py` also works but is switched off in `build.py`: most of what
+qualifies there is 2023–24 stock with unmaintained stock flags. wholesaletextile.in was considered
+but could not be reached.
 
 ## Refreshing the data
 
@@ -33,8 +44,8 @@ republishes the site. Each run's page in the Actions tab shows a per-site table 
 earlier data and why). To refresh right away: Actions → Weekly suit refresh → Run workflow.
 
 Suits that first appeared in the last 14 days get a **New** badge and are listed first;
-`scraper/data/first_seen.json` records when each suit first appeared. Most new catalogs on these
-sites are sets of 4 or 8, so only a few new suits a month pass the "3 pieces or fewer" rule.
+`scraper/data/first_seen.json` records when each suit first appeared (all suits from a newly added
+site count as new for their first two weeks).
 
 Safety checks so a bad run never empties the page:
 - if a site errors (some sites intermittently answer 403 to GitHub's servers), it is retried once

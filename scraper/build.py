@@ -23,7 +23,11 @@ from common import CACHE, ROOT, image_ok, in_budget
 
 DOCS_DATA = ROOT.parent / "docs" / "data"
 SITES = ["textileexport", "clothingexporter", "vardanethnic", "textilecatalog",
-         "theethnicworld", "wholesalecatalogz", "textilezone"]
+         "theethnicworld", "wholesalecatalogz", "textilezone",
+         "amrahwholesale", "aqsawholesale", "asliwholesale", "suratwholesaleshop", "ethnicexport",
+         "thelibas"]
+# sites/wholesalemegamart.py works but is off: what passes the filters is mostly 2023-24 stock
+# whose "in stock" flags aren't maintained, and its newer stock overlaps thelibas (same group)
 OUT = ROOT / "data"
 MIN_SUITS = 100          # refuse to publish a smaller list
 SHRINK_LIMIT = 0.5       # a site returning under half its previous count is treated as a bad scrape
@@ -101,13 +105,16 @@ def is_embroidered(r):
     return bool(EMBROIDERY.search(text)) or not PRINT_ONLY.search(f'{r["title"]} {r["work"]}')
 
 
+DUPATTA = re.compile(r"\bdu+p+a?t+a\b|\bdup\b", re.I)   # dupatta, duptta, duppta, dupata, "dup"
+
+
 def is_suit(r):
     """Salwar-suit style: no kaftans/gowns/co-ords, and kurti or tunic sets only when they come with a dupatta."""
     if NOT_A_SUIT.search(r["title"]):
         return False
     if KURTI_STYLE.search(r["title"]):
         text = " ".join([r["title"], r["description"]] + [f"{k} {v}" for k, v in r["specs"]])
-        return "dupatta" in text.lower() or "duptta" in text.lower()
+        return bool(DUPATTA.search(text))
     return True
 
 
